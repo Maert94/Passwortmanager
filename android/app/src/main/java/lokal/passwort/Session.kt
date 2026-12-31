@@ -18,7 +18,7 @@ import javax.crypto.SecretKey
 
 class App : Application() {
     override fun onCreate() {
-        super.onCreate(); Session.init(this)
+        super.onCreate(); Session.init(this); Updates.init(this)
         registerReceiver(object : BroadcastReceiver() { override fun onReceive(c: Context?, i: Intent?) = Session.lock() }, IntentFilter(Intent.ACTION_SCREEN_OFF))
     }
 }
@@ -29,6 +29,8 @@ object Session {
     lateinit var prefs: SharedPreferences; private set
     var vault by mutableStateOf<Vault?>(null); private set
     var hasVault by mutableStateOf(false); private set
+    /** Gab es beim Start schon einen Tresor? Dann ist die App ein Update und zeigt die Neuerungen. */
+    var hadVault = false; private set
     var error by mutableStateOf<String?>(null)
     /** Nach dem Oeffnen mit dem Wiederherstellungscode oder ohne Zahlencode: erst 4 Zahlen festlegen. */
     var needsPin by mutableStateOf(false)
@@ -40,7 +42,7 @@ object Session {
 
     var lockMinutes: Int get() = prefs.getInt("lock", 5); set(v) { prefs.edit().putInt("lock", v).apply(); touch() }
 
-    fun init(c: Context) { store = Store(c); prefs = c.getSharedPreferences("app", Context.MODE_PRIVATE); hasVault = store.exists }
+    fun init(c: Context) { store = Store(c); prefs = c.getSharedPreferences("app", Context.MODE_PRIVATE); hasVault = store.exists; hadVault = hasVault }
     fun open(v: Vault, dk: SecretKey, newPin: Boolean = false) { needsPin = newPin || v.pin == null; key = dk; vault = v; hasVault = true; touch(); main.removeCallbacks(nasTimer); main.post(nasTimer) }
     fun lock() { vault = null; key = null; main.removeCallbacks(timer) }
     fun touch() { used = SystemClock.elapsedRealtime(); main.removeCallbacks(timer); if (vault != null) main.post(timer) }
@@ -49,7 +51,7 @@ object Session {
     fun setPin(code: String) { change { it.withPin(code) }; needsPin = false }
     /** Der lange Code des Tresors, zum Notieren. */
     fun longCode(): String? = key?.let(store::code)
-    val login: Login by lazy { Login(store, prefs, ::newerOnNas) }
+    val login get() = Login(store, prefs, ::newerOnNas)
 
     // Neuester noch nicht geschriebener Stand. Geschrieben wird immer dieser, nie ein aelterer.
     @Volatile private var latest: Vault? = null
@@ -98,6 +100,12 @@ object Session {
     private val net = Executors.newSingleThreadExecutor(); private val queued = AtomicBoolean()
     private val nasTimer = object : Runnable { override fun run() { if (vault != null) { syncNas(); main.postDelayed(this, 60_000) } } }
     private fun link() = prefs.getString("nas.base", null)?.let { NasLink(it, prefs.getString("nas.pin", null)) }
+    // Eine Anmeldung fuer viele Runden, sonst stuende im Protokoll der Synology jede Minute eine neue
+    @Volatile private var drive: Pair<NasConfig, Drive>? = null
+    private fun drive(cfg: NasConfig): Drive { val l = link(); drive?.let { (c, d) -> if (c == cfg && d.link == l) return d }; if (prefs.getLong("nas.bad", 0) == cfg.at) throw NasError(NasError.Kind.AUTH, "Die Synology hat Benutzername oder Passwort abgelehnt. Gib den Zugang neu ein."); return guard(cfg) { if (l != null) Nas.open(l, cfg) else Nas.connect(cfg).first.also { save(it.link) } }.also { drive = cfg to it } }
+    /** Nach einem abgelehnten Passwort nicht von selbst weiter probieren, sonst sperrt die Synology das Handy. */
+    private fun <T> guard(cfg: NasConfig, f: () -> T): T = try { f() } catch (e: NasError) { if (e.kind == NasError.Kind.AUTH) { drive = null; prefs.edit().putLong("nas.bad", cfg.at).commit() }; throw e }
+    fun retryNas() { prefs.edit().remove("nas.bad").commit(); syncNas() }
     private fun save(l: NasLink) = prefs.edit().putString("nas.base", l.base).putString("nas.pin", l.pin).remove("nas.etag").remove("nas.digest").apply()
 
     fun syncNas() {
@@ -105,17 +113,16 @@ object Session {
         net.execute { queued.set(false)
             try {
                 val v = vault ?: return@execute; val cfg = v.nas ?: return@execute
-                val l = link() ?: Nas.connect(cfg).first.link.also(::save)
-                val n = Nas(l, cfg)
-                Nas.round(n, prefs.getString("nas.etag", null), prefs.getString("nas.digest", null), { b -> try { Vault.open(b, (vault ?: throw Locked()).credentials) } catch (e: WrongCode) { received = b; throw e } }, { o -> io.submit(Callable { absorb(o) }).get() }) { e, d -> prefs.edit().putString("nas.etag", e).putString("nas.digest", d).apply() }
+                val n = drive(cfg)
+                guard(cfg) { Nas.round(n, prefs.getString("nas.etag", null), prefs.getString("nas.digest", null), { b -> try { Vault.open(b, (vault ?: throw Locked()).credentials) } catch (e: WrongCode) { received = b; throw e } }, { o -> io.submit(Callable { absorb(o) }).get() }) { e, d -> prefs.edit().putString("nas.etag", e).putString("nas.digest", d).apply() } }
                 if (pinFromNas(n)) return@execute // weiter mit der naechsten Runde
-                val t = java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")); main.post { nas = NasState(true, "NAS aktuell, $t") }
-            } catch (e: NasError) { main.post { nas = NasState(false, if (e.kind == NasError.Kind.OFFLINE) "NAS offline. Wird automatisch nachgeholt." else e.message!!, e.kind == NasError.Kind.CODE) } }
-            catch (e: Exception) { if (vault != null) main.post { nas = NasState(false, "NAS-Abgleich fehlgeschlagen: ${(e.cause ?: e).message}") } }
+                val t = java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")); main.post { nas = NasState(true, "Synology aktuell, $t") }
+            } catch (e: NasError) { main.post { nas = NasState(false, if (e.kind == NasError.Kind.OFFLINE) "Synology nicht erreichbar. Wird zu Hause automatisch nachgeholt." else e.message!!, e.kind == NasError.Kind.CODE) } }
+            catch (e: Exception) { if (vault != null) main.post { nas = NasState(false, "Abgleich mit der Synology fehlgeschlagen: ${(e.cause ?: e).message}") } }
         }
     }
     /** Neuen Zahlencode aus Zahlencode.txt uebernehmen. Geloescht wird die Datei erst, wenn der Tresor damit hochgeladen ist. */
-    private fun pinFromNas(n: Nas): Boolean {
+    private fun pinFromNas(n: Drive): Boolean {
         val p = n.pinFile() ?: return false
         if (p.tag == prefs.getString("pin.file", null)) { runCatching { n.delete(p.name) }; return false }
         Pin.problem(p.code)?.let { throw NasError(NasError.Kind.OTHER, "${p.name} auf der Synology: $it") }
@@ -123,8 +130,8 @@ object Session {
     }
     /** Beim Entsperren mit falschem Zahlencode: Stand der NAS samt Zahlencode.txt. null = NAS nicht erreichbar. */
     private fun newerOnNas(v: Vault): Vault? {
-        val cfg = v.nas ?: return null; val n = Nas(link() ?: Nas.connect(cfg).first.link.also(::save), cfg)
-        var m = n.get(null).bytes?.let { try { v.merge(Vault.open(it, v.credentials)) } catch (_: Exception) { null } } ?: v
+        val cfg = v.nas ?: return null; val n = drive(cfg)
+        var m = guard(cfg) { n.get(null) }.bytes?.let { try { v.merge(Vault.open(it, v.credentials)) } catch (_: Exception) { null } } ?: v
         n.pinFile()?.let { p -> if (p.tag != prefs.getString("pin.file", null) && Pin.problem(p.code) == null) { m = m.withPin(p.code); prefs.edit().putString("pin.file", p.tag).commit() } }
         return m
     }

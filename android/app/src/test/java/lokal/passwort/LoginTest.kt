@@ -46,7 +46,7 @@ class LoginTest {
         v = v.trashAll(half); assertEquals(300, v.items.count { it.trashed }); v = Vault.open(v.bytes(), Vault.credentials(long)); assertEquals(600, v.items.size)
     }
     @Test fun zahlencodeDateiAufDerNas() {
-        assumeTrue(File("/tmp/dav/run/pid").exists()); val dir = File("/tmp/dav/files/handy"); dir.mkdirs(); Nas.PIN_FILES.forEach { File(dir, it).delete() }; val n = Nas.connect(NasConfig("127.0.0.1", "handy", "tresor", "nas-Geheim1")).first
+        assumeTrue(File("/tmp/dav/run/pid").exists()); val dir = File("/tmp/dav/files/handy"); dir.mkdirs(); File(dir, "Zahlencode.txt").delete(); val n = Nas.connect(NasConfig("127.0.0.1", "handy", "tresor", "nas-Geheim1")).first
         assertNull(n.pinFile()); val f = File(dir, "Zahlencode.txt"); f.writeBytes("\uFEFF2468\r\n".toByteArray()); assertEquals("2468", n.pinFile()!!.code); f.writeBytes("\uFEFF1357".toByteArray(Charsets.UTF_16LE)); assertEquals("1357", n.pinFile()!!.code)
         f.writeText("mein code ist 1357"); assertNotNull(Pin.problem(n.pinFile()!!.code)); n.delete("Zahlencode.txt"); assertFalse(f.exists()); assertThrows(IllegalArgumentException::class.java) { n.delete("Passwoerter.kdbx") }
     }

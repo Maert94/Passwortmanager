@@ -31,6 +31,10 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import kotlinx.coroutines.*
 import java.time.LocalDate
 import java.util.concurrent.Callable
 
@@ -40,7 +44,7 @@ class MainActivity : ComponentActivity() {
         setContent { Look { Surface(Modifier.fillMaxSize()) { Root() } } }
     }
     override fun onUserInteraction() { super.onUserInteraction(); Session.touch() }
-    override fun onResume() { super.onResume(); Session.alive() }
+    override fun onResume() { super.onResume(); Session.alive(); Updates.atStart() }
 }
 
 private val Light = lightColorScheme(primary = Color(0xFF0B6E5F), primaryContainer = Color(0xFFD5EBE6), onPrimaryContainer = Color(0xFF06332C), secondaryContainer = Color(0xFFD5EBE6), onSecondaryContainer = Color(0xFF06332C), background = Color(0xFFF6F7F9), surface = Color(0xFFF6F7F9), surfaceContainerHigh = Color.White, surfaceContainer = Color.White, surfaceContainerHighest = Color.White)
@@ -69,16 +73,16 @@ fun copy(c: Context, text: String, secret: Boolean) {
     if (secret) Handler(Looper.getMainLooper()).postDelayed({ runCatching { m.clearPrimaryClip() } }, 30_000)
 }
 
-private sealed interface Nav { data object Home : Nav; data class Show(val id: java.util.UUID) : Nav; data class Edit(val item: Item) : Nav; data object Sync : Nav; data object Options : Nav; data object New : Nav; data object NasPage : Nav; data object Google : Nav; data object PinPage : Nav; data object Recovery : Nav; data class Import(val bytes: ByteArray, val nas: NasConfig? = null) : Nav }
+private sealed interface Nav { data object Home : Nav; data class Show(val id: java.util.UUID) : Nav; data class Edit(val item: Item) : Nav; data object Sync : Nav; data object Options : Nav; data object New : Nav; data object NasPage : Nav; data object Google : Nav; data object PinPage : Nav; data object Recovery : Nav; data object Fill : Nav; data object Locking : Nav; data object Backup : Nav; data object Version : Nav; data object Neu : Nav; data class Import(val bytes: ByteArray, val nas: NasConfig? = null) : Nav }
 
 @Composable fun Root() {
-    var nav by remember { mutableStateOf<Nav>(Nav.Home) }; val v = Session.vault; val home = { nav = Nav.Home }
+    var nav by remember { mutableStateOf<Nav>(Nav.Home) }; val v = Session.vault; val home = { nav = Nav.Home }; val options = { nav = Nav.Options }
     LaunchedEffect(v == null) { if (v == null && nav !is Nav.Sync && nav !is Nav.Import) nav = Nav.Home }
     if (Session.waiting && (v != null || !Session.hasVault)) Session.received?.let { b -> return ImportScreen(b, "Neuer Code", "Für diesen Tresor gilt inzwischen ein anderer langer Code. Gib ihn einmal ein. Dein Zahlencode bleibt.", true) { Session.received = null; Session.waiting = false; home() } }
     when (val n = nav) {
         is Nav.Import -> return if (n.nas != null) ImportScreen(n.bytes, "Tresor von der NAS", "Gib einmal den Wiederherstellungscode (langer Code) dieses Tresors ein.", true, n.nas, home) else ImportScreen(n.bytes, "Sicherung einlesen", "Gib den Wiederherstellungscode (langer Code) dieser Sicherung ein.", false, null, home)
         Nav.NasPage -> if (v != null || !Session.hasVault) return NasScreen(v, home) { b, c -> nav = Nav.Import(b, c) }
-        Nav.Sync -> if (v != null || !Session.hasVault) return SyncScreen(home)
+        Nav.Sync -> if (v != null || !Session.hasVault) return SyncScreen(if (v == null) home else options)
         Nav.New -> if (!Session.hasVault) return NewScreen(home)
         else -> {}
     }
@@ -89,13 +93,15 @@ private sealed interface Nav { data object Home : Nav; data class Show(val id: j
     when (val n = nav) {
         is Nav.Show -> v.items.find { it.id == n.id }?.let { return Detail(it, v, home) { nav = Nav.Edit(it) } }
         is Nav.Edit -> return Editor(n.item, v) { nav = n.item.id?.let { Nav.Show(it) } ?: Nav.Home }
-        Nav.Options -> return Options(home, pick) { nav = it }
-        Nav.Google -> return Page("Aus Google übernehmen", home) { GoogleImport(v) }
-        Nav.PinPage -> return PinScreen("Zahlencode ändern") { nav = Nav.Options }
-        Nav.Recovery -> return RecoveryScreen { nav = Nav.Options }
+        Nav.Options -> return Options(v, home) { nav = it }
+        Nav.Google -> return Page("Aus Google übernehmen", if (v.items.isEmpty()) home else options) { GoogleImport(v) }
+        Nav.Fill -> return FillPage(options); Nav.Backup -> return BackupPage(options, pick); Nav.Locking -> return LockPage(options) { nav = it }
+        Nav.Version -> return Page("Version und Update", options) { UpdateBox(true) }; Nav.Neu -> return Page("Was ist neu", options) { NewsList(News.all) }
+        Nav.PinPage -> return PinScreen("Zahlencode ändern") { nav = Nav.Locking }
+        Nav.Recovery -> return RecoveryScreen { nav = Nav.Locking }
         else -> {}
     }
-    Home(v) { nav = it }
+    Home(v) { nav = it }; Popups()
 }
 
 @Composable private fun pickBackup(onFile: (ByteArray) -> Unit): () -> Unit {
@@ -148,13 +154,13 @@ private fun checkPin(x: String, y: String) { Pin.problem(x)?.let { error(it) }; 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable private fun Home(v: Vault, go: (Nav) -> Unit) {
     var q by remember { mutableStateOf("") }; var list by remember { mutableStateOf<String?>(null) }; var add by remember { mutableStateOf(false) }; var sel by remember { mutableStateOf(emptySet<java.util.UUID>()) }; var moving by remember { mutableStateOf(false) }
-    BackHandler(sel.isNotEmpty()) { sel = emptySet() }
+    BackHandler(sel.isNotEmpty() || q.isNotEmpty() || list != null) { if (sel.isNotEmpty()) sel = emptySet() else if (q.isNotEmpty()) q = "" else list = null }
     val shown = v.items.filter { (if (list == "trash") it.trashed else !it.trashed && (list == null || it.listId.toString() == list)) && (q.isBlank() || "${it.title} ${it.username} ${it.url} ${it.notes}".contains(q.trim(), true)) }
-    Scaffold(floatingActionButton = { if (sel.isEmpty()) ExtendedFloatingActionButton({ go(Nav.Edit(Item(listId = v.lists.firstOrNull { it.id.toString() == list }?.id ?: v.lists.first().id))) }) { Text("+ Neu") } },
+    Scaffold(Modifier.imePadding(), floatingActionButton = { if (sel.isEmpty()) ExtendedFloatingActionButton({ go(Nav.Edit(Item(listId = v.lists.firstOrNull { it.id.toString() == list }?.id ?: v.lists.first().id))) }) { Text("+ Neu") } },
         bottomBar = { BottomAppBar { if (sel.isNotEmpty()) { TextButton({ moving = true }, Modifier.weight(1f)) { Text("Verschieben") }; if (list != "trash") TextButton({ val s = sel; Session.change { it.trashAll(s) }; sel = emptySet() }, Modifier.weight(1f)) { Text("Papierkorb") }; TextButton({ sel = emptySet() }, Modifier.weight(1f)) { Text("Abbrechen") } } else { TextButton({ go(Nav.NasPage) }, Modifier.weight(1f)) { Text("Synology") }; TextButton({ go(Nav.Options) }, Modifier.weight(1.3f)) { Text("Einstellungen") }; TextButton({ Session.lock() }, Modifier.weight(1f)) { Text("Sperren") } } } }) { p ->
         Column(Modifier.padding(p).padding(horizontal = 16.dp)) {
             Session.error?.let { Err(it) }
-            val n = Session.nas; TextButton({ if (n?.needsCode == true) Session.waiting = true else go(Nav.NasPage) }, contentPadding = PaddingValues(0.dp)) { Text(if (sel.isNotEmpty()) "${sel.size} ausgewählt" else if (v.nas == null) "Mit Synology-NAS verbinden" else if (n?.needsCode == true) "Auf der NAS gilt ein neuer Code. Hier eingeben" else n?.text ?: "NAS-Abgleich läuft …", color = if (n != null && !n.ok) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
+            val n = Session.nas; TextButton({ if (n?.needsCode == true) Session.waiting = true else go(Nav.NasPage) }, contentPadding = PaddingValues(0.dp)) { Text(if (sel.isNotEmpty()) "${sel.size} ausgewählt" else if (v.nas == null) "Mit Synology verbinden" else if (n?.needsCode == true) "Auf der Synology gilt ein neuer langer Code. Hier eingeben" else n?.text ?: "Abgleich läuft …", color = if (n != null && !n.ok) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
             OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text("Suchen") }, singleLine = true)
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), Arrangement.spacedBy(8.dp)) {
                 FilterChip(list == null, { list = null }, { Text("Alle") }); v.lists.forEach { l -> FilterChip(list == l.id.toString(), { list = l.id.toString() }, { Text(l.name) }) }
@@ -188,24 +194,32 @@ private fun checkPin(x: String, y: String) { Pin.problem(x)?.let { error(it) }; 
     Button({ if (i.title.isBlank() && i.url.isBlank()) err = "Bitte einen Titel oder eine Adresse eingeben." else { Session.change { it.save(i.copy(title = i.title.ifBlank { i.url })) }; back() } }, Modifier.fillMaxWidth()) { Text("Speichern") }
 }
 
-@Composable private fun NasScreen(v: Vault?, back: () -> Unit, needsCode: (ByteArray, NasConfig) -> Unit) = Page("Synology-NAS", back) {
+@Composable private fun NasScreen(v: Vault?, back: () -> Unit, needsCode: (ByteArray, NasConfig) -> Unit) = Page("Synology", back) {
     val c = v?.nas
     if (c != null) {
-        Text(Session.nas?.text ?: "Abgleich läuft …", fontWeight = FontWeight.SemiBold); Text("${Session.prefs.getString("nas.base", c.address)}/${c.folder}\nBenutzer ${c.user}")
-        if (Session.prefs.getString("nas.base", "")!!.startsWith("http:")) Text("Der Tresor ist immer verschlüsselt. Das NAS-Passwort geht hier aber unverschlüsselt durchs WLAN. Schalte im WebDAV Server auch HTTPS ein und verbinde neu.", style = MaterialTheme.typography.bodySmall)
-        Button({ Session.syncNas() }, Modifier.fillMaxWidth()) { Text("Jetzt abgleichen") }; Text("Zahlencode ändern oder zurücksetzen", style = MaterialTheme.typography.titleMedium); Text("Lege in diesen Ordner eine Textdatei „Zahlencode.txt“, in der nur 4 Zahlen stehen. Beim nächsten Abgleich gilt der neue Zahlencode und die Datei wird gelöscht. Das geht auch, wenn du den alten vergessen hast."); OutlinedButton({ Session.disconnectNas(); back() }, Modifier.fillMaxWidth()) { Text("Auf diesem Handy trennen") }; return@Page
+        val base = Session.prefs.getString("nas.base", c.address).orEmpty(); var sure by remember { mutableStateOf(false) }
+        Text(Session.nas?.text ?: "Abgleich läuft …", fontWeight = FontWeight.SemiBold, color = if (Session.nas?.ok == false) MaterialTheme.colorScheme.error else Color.Unspecified); Text("${base.removeSuffix("/webapi")}\nOrdner ${c.folder}\nBenutzer ${c.user}")
+        if (base.startsWith("http:")) Text("Der Tresor ist immer verschlüsselt. Das Passwort der Synology geht hier aber unverschlüsselt durchs WLAN. Trenne und verbinde neu.", style = MaterialTheme.typography.bodySmall)
+        Button({ Session.retryNas() }, Modifier.fillMaxWidth()) { Text("Jetzt abgleichen") }
+        HorizontalDivider(); Text("Zahlencode ändern oder zurücksetzen", style = MaterialTheme.typography.titleMedium); Text("Lege in diesen Ordner eine Textdatei „Zahlencode.txt“, in der nur 4 Zahlen stehen. Beim nächsten Abgleich gilt der neue Zahlencode und die Datei wird gelöscht. Das geht auch, wenn du den alten vergessen hast.")
+        HorizontalDivider(); if (sure) Text("Der Tresor bleibt auf dem Handy und auf der Synology. Er wird nur nicht mehr abgeglichen.")
+        OutlinedButton({ if (sure) Session.disconnectNas() else sure = true }, Modifier.fillMaxWidth()) { Text(if (sure) "Wirklich trennen" else "Trennen und neu verbinden") }; return@Page
     }
-    var a by remember { mutableStateOf("") }; var f by remember { mutableStateOf("") }; var u by remember { mutableStateOf("") }; var p by remember { mutableStateOf("") }; var err by remember { mutableStateOf("") }
-    Text("Der verschlüsselte Tresor liegt dann auch auf der Synology und bleibt auf allen Geräten aktuell. Ohne Verbindung arbeitest du mit der Kopie auf dem Handy weiter."); Text("Auf der Synology muss das Paket „WebDAV Server“ laufen. Für einen Ordner in Synology Drive gib home/Drive/ und den Ordnernamen ein. Beispiel: home/Drive/Passwoerter. Den Ordner vorher anlegen.", style = MaterialTheme.typography.bodySmall)
-    @Composable fun field(l: String, x: String, on: (String) -> Unit) = OutlinedTextField(x, on, Modifier.fillMaxWidth(), label = { Text(l) }, singleLine = true)
-    field("Adresse, zum Beispiel 192.168.1.10", a) { a = it }; field("Ordner auf der Synology", f) { f = it }; field("NAS-Benutzer", u) { u = it }; CodeField(p, { p = it }, "NAS-Passwort"); Err(err)
-    Busy("Verbinden", a.isNotBlank() && f.isNotBlank(), onError = { err = (it.cause ?: it).message.orEmpty() }) { err = ""; val cfg = NasConfig(a.trim(), f.trim(), u.trim(), p); val b = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Session.connectNas(cfg) }; if (b != null) needsCode(b, cfg) else back() }
+    var a by remember { mutableStateOf("") }; var f by remember { mutableStateOf("passwoerter") }; var u by remember { mutableStateOf("") }; var p by remember { mutableStateOf("") }; var err by remember { mutableStateOf("") }
+    Text("Der verschlüsselte Tresor liegt dann auch auf der Synology. Ohne Verbindung arbeitest du mit der Kopie auf dem Handy weiter.")
+    @Composable fun field(l: String, x: String, on: (String) -> Unit) = OutlinedTextField(x, on, Modifier.fillMaxWidth(), label = { Text(l) }, singleLine = true, keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Next))
+    var seeking by remember { mutableStateOf(false) }; val scope = rememberCoroutineScope()
+    field("Adresse, zum Beispiel 192.168.1.10", a) { a = it }
+    TextButton({ if (!seeking) { seeking = true; err = ""; scope.launch { try { a = withContext(Dispatchers.IO) { Dsm.search() } } catch (e: CancellationException) { throw e } catch (e: Exception) { err = e.message.orEmpty() } finally { seeking = false } } } }, contentPadding = PaddingValues(0.dp), enabled = !seeking) { Text(if (seeking) "Sucht im WLAN …" else "Synology im WLAN suchen") }
+    field("Ordner auf der Synology", f) { f = it }; field("Benutzer", u) { u = it }; CodeField(p, { p = it }, "Passwort"); Err(err)
+    Busy("Verbinden", a.isNotBlank() && f.isNotBlank() && u.isNotBlank() && p.isNotEmpty(), onError = { err = (it.cause ?: it).message.orEmpty() }) { err = ""; val cfg = NasConfig(a.trim(), f.trim(), u.trim(), p); val b = withContext(Dispatchers.IO) { Session.connectNas(cfg) }; if (b != null) needsCode(b, cfg) else back() }
+    Text("Nimm am besten einen eigenen Benutzer ohne Adminrechte, der nur in diesen Ordner schreiben und die File Station benutzen darf.", style = MaterialTheme.typography.bodySmall)
 }
 @Composable private fun SyncScreen(back: () -> Unit) = Page("Abgleich mit dem PC", back) {
     val code = remember { Session.prefs.getString("pair", null) ?: Pairing.create().also { Session.prefs.edit().putString("pair", it).apply() } }; var fresh by remember { mutableStateOf(code) }
     var ip by remember { mutableStateOf(Pairing.address()) }; var status by remember { mutableStateOf("Warte auf den PC …") }; val view = LocalView.current
     DisposableEffect(Unit) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false } }
-    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(2000); ip = Pairing.address(); Session.touch() } }
+    LaunchedEffect(Unit) { while (true) { delay(2000); ip = Pairing.address(); Session.touch() } }
     DisposableEffect(fresh) {
         val main = Handler(Looper.getMainLooper())
         val s = runCatching { SyncServer(fresh, object : SyncBackend {
@@ -223,24 +237,40 @@ private fun checkPin(x: String, y: String) { Pin.problem(x)?.let { error(it) }; 
     Text("Beide Geräte müssen im selben WLAN sein. Lass diese Seite offen, bis der PC fertig ist. Den Kopplungscode merkt sich der PC.", style = MaterialTheme.typography.bodySmall)
     TextButton({ fresh = Pairing.create(); Session.prefs.edit().putString("pair", fresh).apply() }) { Text("Neuen Kopplungscode erzeugen") }
 }
-@Composable private fun Options(back: () -> Unit, restore: () -> Unit, go: (Nav) -> Unit) = Page("Einstellungen", back) {
-    val c = LocalContext.current; val am = c.getSystemService(AutofillManager::class.java); var on by remember { mutableStateOf(am?.hasEnabledAutofillServices() == true) }; var min by remember { mutableIntStateOf(Session.lockMinutes) }; var msg by remember { mutableStateOf("") }
-    LaunchedEffect(Unit) { while (true) { on = am?.hasEnabledAutofillServices() == true; kotlinx.coroutines.delay(1000) } }
-    Text("Automatisch ausfüllen", style = MaterialTheme.typography.titleMedium)
+@Composable private fun Options(v: Vault, back: () -> Unit, go: (Nav) -> Unit) = Page("Einstellungen", back) {
+    val am = LocalContext.current.getSystemService(AutofillManager::class.java); val on = am?.hasEnabledAutofillServices() == true; val f = Updates.found
+    @Composable fun row(t: String, sub: String, to: Nav) = ListItem({ Text(t) }, Modifier.clickable { go(to) }, supportingContent = { Text(sub) }, trailingContent = { Text("›", style = MaterialTheme.typography.titleLarge) }, colors = ListItemDefaults.colors(containerColor = Color.Transparent))
+    Column {
+        row("Automatisch ausfüllen", if (on) "Eingeschaltet" else "Noch nicht eingeschaltet", Nav.Fill)
+        row("Öffnen und sperren", "Zahlencode, Wiederherstellungscode, ${Session.lockMinutes} Min.", Nav.Locking)
+        row("Synology", if (v.nas == null) "Nicht verbunden" else Session.nas?.text ?: "Verbunden", Nav.NasPage)
+        row("Aus Google übernehmen", "Exportierte Passwörter einlesen", Nav.Google)
+        row("Sicherung", "Verschlüsselt speichern oder einlesen", Nav.Backup)
+        row("Version und Update", if (f != null) "Version ${f.name} ist da" else "Version ${Update.NAME} ist installiert", Nav.Version)
+        row("Was ist neu", "Neuerungen der letzten Versionen", Nav.Neu)
+        row("Direkt mit dem PC abgleichen", "Ohne Synology, im selben WLAN", Nav.Sync)
+    }
+}
+@Composable private fun FillPage(back: () -> Unit) = Page("Automatisch ausfüllen", back) {
+    val c = LocalContext.current; val am = c.getSystemService(AutofillManager::class.java); var on by remember { mutableStateOf(am?.hasEnabledAutofillServices() == true) }; var msg by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) { while (true) { on = am?.hasEnabledAutofillServices() == true; delay(1000) } }
     Text(if (on) "1. Eingeschaltet: Android nutzt diese App statt Google." else "1. Wähle diese App als bevorzugten Dienst für Passwörter.")
     if (!on) Button({ runCatching { c.startActivity(Intent(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE, Uri.parse("package:${c.packageName}"))) }.onFailure { msg = "Bitte in den Android-Einstellungen nach „Autofill“ oder „Passwörter“ suchen." } }, Modifier.fillMaxWidth()) { Text("Jetzt einschalten") }
     Text("2. In Chrome unter „Autofill-Dienste“ die Option „Mit einem anderen Dienst automatisch ausfüllen“ wählen und Chrome neu starten.")
     OutlinedButton({ runCatching { c.startActivity(Intent(Intent.ACTION_APPLICATION_PREFERENCES).addCategory(Intent.CATEGORY_DEFAULT).addCategory(Intent.CATEGORY_APP_BROWSER).addCategory(Intent.CATEGORY_PREFERENCE).setPackage("com.android.chrome").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { msg = "Bitte Chrome öffnen: Menü, Einstellungen, Autofill-Dienste." } }, Modifier.fillMaxWidth()) { Text("Chrome-Einstellung öffnen") }
-    HorizontalDivider(); Text("Öffnen", style = MaterialTheme.typography.titleMedium)
+    if (msg.isNotEmpty()) Text(msg, color = MaterialTheme.colorScheme.primary)
+}
+@Composable private fun LockPage(back: () -> Unit, go: (Nav) -> Unit) = Page("Öffnen und sperren", back) {
+    var min by remember { mutableIntStateOf(Session.lockMinutes) }
     OutlinedButton({ go(Nav.PinPage) }, Modifier.fillMaxWidth()) { Text("Zahlencode ändern") }; OutlinedButton({ go(Nav.Recovery) }, Modifier.fillMaxWidth()) { Text("Wiederherstellungscode anzeigen") }
     HorizontalDivider(); Text("Automatisch sperren nach", style = MaterialTheme.typography.titleMedium)
     Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { listOf(1, 5, 15, 30).forEach { m -> FilterChip(min == m, { min = m; Session.lockMinutes = m }, { Text("$m Min.") }) } }
     Text("Wenn der Bildschirm ausgeht, sperrt sich der Tresor sofort.", style = MaterialTheme.typography.bodySmall)
-    HorizontalDivider(); Text("Passwörter übernehmen", style = MaterialTheme.typography.titleMedium)
-    OutlinedButton({ go(Nav.Google) }, Modifier.fillMaxWidth()) { Text("Aus Google übernehmen") }; OutlinedButton({ go(Nav.Sync) }, Modifier.fillMaxWidth()) { Text("Direkt mit dem PC abgleichen") }
-    HorizontalDivider(); Text("Sicherung", style = MaterialTheme.typography.titleMedium)
+}
+@Composable private fun BackupPage(back: () -> Unit, restore: () -> Unit) = Page("Sicherung", back) {
+    val c = LocalContext.current; var msg by remember { mutableStateOf("") }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { u -> if (u != null) Session.io.execute { val r = runCatching { c.contentResolver.openOutputStream(u)!!.use { it.write(Session.current()!!) } }; Handler(Looper.getMainLooper()).post { msg = if (r.isSuccess) "Verschlüsselte Sicherung gespeichert." else "Die Sicherung konnte nicht gespeichert werden." } } }
+    Text("Die Sicherung ist verschlüsselt. Öffnen lässt sie sich mit dem Wiederherstellungscode.")
     OutlinedButton({ save.launch("Passwoerter-${LocalDate.now()}.kdbx") }, Modifier.fillMaxWidth()) { Text("Verschlüsselte Sicherung speichern") }; OutlinedButton(restore, Modifier.fillMaxWidth()) { Text("Sicherung einlesen") }
     if (msg.isNotEmpty()) Text(msg, color = MaterialTheme.colorScheme.primary)
-    HorizontalDivider(); Text("Version und Update", style = MaterialTheme.typography.titleMedium); UpdateBox(true)
 }

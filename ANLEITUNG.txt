@@ -1,4 +1,4 @@
-PASSWÖRTER - HANDY-APP 1.2 EINRICHTEN (Android 10 oder neuer)
+PASSWÖRTER - HANDY-APP 1.3 EINRICHTEN (Android 10 oder neuer)
 Die PC-App pausiert. Das Handy braucht sie nicht.
 
 1) Installieren
@@ -19,21 +19,24 @@ Die PC-App pausiert. Das Handy braucht sie nicht.
 4) Automatisch ausfüllen
    - Einstellungen > "Jetzt einschalten", dann "Chrome-Einstellung öffnen" und dort den anderen Dienst wählen.
 
-5) Synology
+5) Synology (kein Zusatzpaket nötig, Zugriff nur zu Hause)
    Auf der Synology (einmalig):
-   - Paket-Zentrum: "WebDAV Server" installieren, öffnen, HTTPS (Port 5006) einschalten.
-   - Einen Ordner für den Tresor anlegen, zum Beispiel "Passwoerter" in deinem Synology Drive.
-   - Die Ports NICHT im Router freigeben. Der Abgleich läuft im Heimnetz.
-   Am Handy: unten "Synology", dann Adresse, Ordner (für Synology Drive: home/Drive/Passwoerter), Benutzer, Passwort.
+   - Systemsteuerung > Freigegebener Ordner: Ordner "passwoerter" anlegen.
+   - Systemsteuerung > Benutzer: eigenen Benutzer ohne Adminrechte anlegen. Er darf nur in diesen Ordner lesen und
+     schreiben und braucht die Anwendung "File Station". Für ihn darf keine Bestätigung in zwei Schritten nötig sein.
+   - Damit du selbst an den Ordner kommst, gib auch deinem eigenen Benutzer Lese- und Schreibrecht. Soll er in Synology
+     Drive erscheinen, schalte ihn in der Synology Drive-Administrationskonsole unter "Teamordner" ein.
+   Am Handy: unten "Synology", "Synology im WLAN suchen", Benutzer und Passwort eingeben, "Verbinden".
 
 6) Zahlencode ändern oder zurücksetzen
    - In der App: Einstellungen > "Zahlencode ändern".
-   - Über Synology Drive: Im Tresor-Ordner eine Textdatei "Zahlencode.txt" anlegen, in der nur 4 Zahlen stehen.
+   - Über die Synology (Drive oder File Station): Im Tresor-Ordner eine Textdatei "Zahlencode.txt" anlegen, in der nur 4 Zahlen stehen.
      Dann im Heimnetz am Handy diese Zahlen eingeben. Die App löscht die Datei danach. Das geht auch, wenn du den
      alten Zahlencode vergessen oder 5-mal falsch eingegeben hast.
    - Ohne Synology: "Zahlencode vergessen?" und den Wiederherstellungscode eingeben.
 
 7) Updates
+   - Neue Versionen meldet die App beim Start. Installiert wird erst, wenn du es bestätigst.
    - Einstellungen > "Nach Update suchen". Geht auch, wenn der Tresor gesperrt ist.
 
 Ab und zu "Verschlüsselte Sicherung speichern". Ein Abgleich ist keine Sicherung.

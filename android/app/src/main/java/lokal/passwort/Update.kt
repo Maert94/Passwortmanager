@@ -41,6 +41,8 @@ class Update(private val c: Context, private val prefs: SharedPreferences, priva
         if (!Regex("[A-Za-z0-9.-]{1,40}\\.apk").matches(f.file)) throw IOException("Die Versionsangabe im Repository ist nicht lesbar.")
         return f.takeIf { it.code > CODE }
     }
+    /** Schon geladen und vollstaendig? Android beendet die App manchmal, wenn man die Quelle erlaubt. */
+    fun ready(f: Found): File? = file.takeIf { it.isFile && it.length() == f.size && Session.hash(it.readBytes()) == f.sha256.lowercase() }
     fun load(f: Found, progress: (Int) -> Unit): File {
         val part = File(file.path + ".part"); val d = MessageDigest.getInstance("SHA-256"); var got = 0L; var last = -1
         try {
