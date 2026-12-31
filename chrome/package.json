@@ -1,0 +1,23 @@
+{
+  "name": "lokaler-passwortmanager-chrome",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test/unit.test.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "hash-wasm": "^4.13.0",
+    "kdbxweb": "^2.1.1",
+    "tldts": "^7.6.10"
+  },
+  "type": "module",
+  "private": true,
+  "overrides": {
+    "@xmldom/xmldom": "^0.8.10"
+  }
+}

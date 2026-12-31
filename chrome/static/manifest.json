@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "Lokaler Passwortmanager",
+  "short_name": "Passwörter",
+  "version": "1.2.0",
+  "description": "Passwörter bleiben verschlüsselt auf deinen Geräten und werden per Klick eingetragen.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxMoGzNeTHcJdiHQEYC6MzuKrCJc4Nusf93cPDr/g+UGFefQHq6OJ1+jtF84Q0UFbHFXqMf2zfK9SbGk08q2HXCR6LtA4IGN4ME3U1Rp3LOkpzG8ZkCqoM7f1EeoerJQc5INPbi+ga4SoAZGhH3axO+d5f6Z0Mv7m5f4BrHb5b33X003YLefxDFaGh4CecRDOJuDPiYcj9VsrJ7UMFB2QDfKvWDN/4SuxwCaVSbUzzQxqwwLWkrO/OQmLWyM3r3ENx0vHS4AMmBgUHrT+y9dHpeN71hqylkjnLSQrdq3ooorlGhkJZkjrv/CFa9Fx2RwjUTh7AjOGLe20dDi9bJ+R0QIDAQAB",
+  "minimum_chrome_version": "130",
+  "icons": { "16": "icon16.png", "48": "icon48.png", "128": "icon128.png" },
+  "action": { "default_popup": "popup.html", "default_title": "Passwörter" },
+  "commands": { "_execute_action": { "suggested_key": { "default": "Ctrl+Shift+Y" } } },
+  "background": { "service_worker": "background.js", "type": "module" },
+  "permissions": ["storage", "unlimitedStorage", "alarms", "idle", "offscreen", "clipboardWrite", "clipboardRead"],
+  "optional_permissions": ["privacy"],
+  "host_permissions": ["http://*/*", "https://*/*"],
+  "content_scripts": [{ "matches": ["http://*/*", "https://*/*"], "js": ["content.js"], "all_frames": true, "match_origin_as_fallback": false, "run_at": "document_idle" }],
+  "web_accessible_resources": [{ "resources": ["menu.html"], "matches": ["http://*/*", "https://*/*"], "use_dynamic_url": true }],
+  "content_security_policy": { "extension_pages": "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src http: https:; frame-ancestors http: https:; base-uri 'none'; form-action 'none'" },
+  "incognito": "split"
+}

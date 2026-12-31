@@ -1,0 +1,40 @@
+PASSWÖRTER - HANDY-APP 1.2 EINRICHTEN (Android 10 oder neuer)
+Die PC-App pausiert. Das Handy braucht sie nicht.
+
+1) Installieren
+   - Am Handy diesen Link öffnen: https://github.com/Maert94/Passwortmanager/raw/apk/Passwoerter.apk
+   - Die Datei antippen und die Installation aus dieser Quelle erlauben.
+   - Hast du schon Version 1.0 oder 1.1: einfach darüber installieren. Beim ersten Öffnen gibst du einmal den
+     bisherigen langen Code ein und legst dann 4 Zahlen fest. Der Tresor bleibt erhalten.
+
+2) Tresor anlegen
+   - "Neuen Tresor anlegen", 4 Zahlen festlegen.
+   - Den Wiederherstellungscode auf Papier notieren. Du brauchst ihn nur für ein neues Handy oder eine Sicherung.
+   - Finger auflegen. Ab jetzt öffnest du die App mit 4 Zahlen und Fingerabdruck.
+
+3) Google-Passwörter übernehmen
+   - "Aus Google übernehmen". Die Schritte stehen dort. Danach die exportierte Datei löschen, sie ist unverschlüsselt.
+   - In der Übersicht einen Eintrag lange drücken, weitere antippen, "Verschieben" nach "Geschäftlich".
+
+4) Automatisch ausfüllen
+   - Einstellungen > "Jetzt einschalten", dann "Chrome-Einstellung öffnen" und dort den anderen Dienst wählen.
+
+5) Synology
+   Auf der Synology (einmalig):
+   - Paket-Zentrum: "WebDAV Server" installieren, öffnen, HTTPS (Port 5006) einschalten.
+   - Einen Ordner für den Tresor anlegen, zum Beispiel "Passwoerter" in deinem Synology Drive.
+   - Die Ports NICHT im Router freigeben. Der Abgleich läuft im Heimnetz.
+   Am Handy: unten "Synology", dann Adresse, Ordner (für Synology Drive: home/Drive/Passwoerter), Benutzer, Passwort.
+
+6) Zahlencode ändern oder zurücksetzen
+   - In der App: Einstellungen > "Zahlencode ändern".
+   - Über Synology Drive: Im Tresor-Ordner eine Textdatei "Zahlencode.txt" anlegen, in der nur 4 Zahlen stehen.
+     Dann im Heimnetz am Handy diese Zahlen eingeben. Die App löscht die Datei danach. Das geht auch, wenn du den
+     alten Zahlencode vergessen oder 5-mal falsch eingegeben hast.
+   - Ohne Synology: "Zahlencode vergessen?" und den Wiederherstellungscode eingeben.
+
+7) Updates
+   - Einstellungen > "Nach Update suchen". Geht auch, wenn der Tresor gesperrt ist.
+
+Ab und zu "Verschlüsselte Sicherung speichern". Ein Abgleich ist keine Sicherung.
+Die Google-Passwörter erst löschen, wenn einige Wochen alles klappt.
