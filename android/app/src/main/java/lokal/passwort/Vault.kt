@@ -70,8 +70,8 @@ class Vault(private val db: KeePassDatabase.Ver4x) {
         return with(changed).move(i.id, list)
     }
     /** Viele auf einmal (Google-Import). Schon vorhandene Logins werden uebersprungen. */
-    fun addAll(list: UUID, new: List<Item>): Vault {
-        fun key(i: Item) = listOf(i.url, i.username, i.password)
+    fun addAll(list: UUID, new: List<Item>, byTitle: Boolean = false): Vault {
+        fun key(i: Item) = listOf(i.url, i.username, i.password, if (byTitle) i.title else "", if (byTitle) i.notes else "")
         val seen = items.filter { !it.trashed }.map(::key).toMutableSet()
         val add = new.filter { seen.add(key(it)) }.map { Entry(uuid = UUID.randomUUID(), fields = EntryFields.createDefault() + fields(it)) }
         return if (add.isEmpty()) this else with(db.modifyGroup(list) { copy(entries = entries + add) })

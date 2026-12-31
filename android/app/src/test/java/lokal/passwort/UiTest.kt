@@ -2,6 +2,7 @@ package lokal.passwort
 
 import android.graphics.Bitmap
 import android.service.autofill.FillResponse
+import androidx.activity.compose.setContent
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import org.junit.*
@@ -30,7 +31,7 @@ class UiTest {
     }
     @Test fun zurueckTasteUndPopups() {
         login(); r.onNodeWithText("Suchen").performTextInput("gala"); r.onNodeWithText("Büro-Portal").assertDoesNotExist(); zurueck(); r.onNodeWithText("Büro-Portal").assertExists(); r.onNodeWithText("Geschäftlich").performClick(); zurueck(); r.onNodeWithText("Galaxus").assertExists(); assertFalse(r.activity.isFinishing)
-        assertEquals(Update.NAME, News.all[0].first); assertEquals(emptyList<Any>(), News.unseen(null, false)); assertEquals(1, News.unseen(null, true).size); assertEquals(emptyList<Any>(), News.unseen(Update.NAME, true)); assertEquals(listOf(Update.NAME), News.unseen("1.2.0", true).map { it.first })
+        assertEquals(Update.NAME, News.all[0].first); assertEquals(emptyList<Any>(), News.unseen(null, false)); assertEquals(1, News.unseen(null, true).size); assertEquals(emptyList<Any>(), News.unseen(Update.NAME, true)); assertEquals(News.all.map { it.first }.takeWhile { it != "1.2.0" }, News.unseen("1.2.0", true).map { it.first })
         r.runOnUiThread { Updates.javaClass.getDeclaredMethod("setFound", Update.Found::class.java).apply { isAccessible = true }.invoke(Updates, Update.Found(99, "9.9", listOf("Etwas Neues"), "x.apk", 24_000_000, "00")) }; r.waitForIdle(); r.onNodeWithText("Laden und installieren (24 MB)").assertExists(); shot("a-popup"); r.onNodeWithText("Später").performClick(); r.onNodeWithText("Neue Version").assertDoesNotExist(); assertEquals(99, Session.prefs.getInt("upd.asked", 0)); r.runOnUiThread { Updates.reset() }
     }
     @Test fun abgelehntesPasswortNurEinmal() {
@@ -39,11 +40,16 @@ class UiTest {
             warte { Session.nas?.ok == false }; repeat(3) { r.runOnUiThread { Session.syncNas() }; Thread.sleep(200); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle() }; assertEquals("sonst sperrt die Synology das Handy", 1, d.log.count { "login" in it }); r.onNodeWithText("Synology").performClick(); r.onNodeWithText("Trennen und neu verbinden").performScrollTo().assertExists()
             r.runOnUiThread { Session.disconnectNas() }; warte { Session.vault?.nas == null } }
     }
+    @Test fun textlisteVorschau() {
+        login(); var fertig = ""; val l = TextList.logins((1..60).joinToString("\n") { "--------\nFirma $it\n--------\nDomain:\tf$it.example\nLogin:\tkonto$it\nPasswort:\tgeheim$it\nPort:\t$it" }); r.runOnUiThread { r.activity.setContent { Look { androidx.compose.material3.Surface { TextPreview(Session.vault!!, l, {}) { fertig = it } } } } }; r.waitForIdle()
+        r.onNodeWithText("60 Einträge gefunden").assertExists(); r.onNodeWithText("geheim1").assertDoesNotExist(); r.onNodeWithText("Firma 2").performClick(); r.onNodeWithText("59 übernehmen").assertExists(); r.onAllNodesWithText("Geschäftlich").onFirst().performClick(); r.onAllNodesWithText("Geschäftlich ▾").onFirst().performClick(); r.onAllNodesWithText("Privat").onLast().performClick(); shot("a-vorschau"); r.onNodeWithText("Passwörter anzeigen").performClick(); r.onNodeWithText("geheim1").assertExists()
+        r.onNodeWithText("59 übernehmen").performClick(); assertEquals("59 Einträge übernommen.", fertig); assertEquals(61, Session.vault!!.items.size); assertTrue(Session.vault!!.items.none { it.title == "Firma 2" })
+    }
     @Test fun mehrereVerschiebenUndZahlencode() {
         login(); r.onNodeWithText("Galaxus").performTouchInput { longClick() }; r.onNodeWithText("1 ausgewählt").assertExists(); r.onNodeWithText("Büro-Portal").performClick(); shot("a-auswahl"); r.onNodeWithText("Verschieben").performClick(); r.onAllNodesWithText("Privat").onLast().performClick()
         assertEquals(1, Session.vault!!.items.map { it.listId }.toSet().size); r.onNodeWithText("Einstellungen").performClick(); r.onNodeWithText("Öffnen und sperren").performClick(); r.onNodeWithText("Wiederherstellungscode anzeigen").performScrollTo().performClick(); r.onNodeWithText("Grüner-Apfel-77").assertExists(); r.onNodeWithText("‹ Zurück").performClick()
         r.onNodeWithText("Zahlencode ändern").performScrollTo().performClick(); r.onNodeWithText("4 neue Zahlen").performTextInput("9x0y7z3"); r.onNodeWithText("Wiederholen").performTextInput("9073"); r.onNodeWithText("Speichern").performClick(); assertTrue(Session.vault!!.pin!!.matches("9073"))
-        zurueck(); r.onNodeWithText("Version und Update").performClick(); r.onNodeWithText("Nach Update suchen").assertExists(); shot("a-update"); zurueck(); r.onNodeWithText("Was ist neu").performScrollTo().performClick(); shot("a-neues"); zurueck(); r.onNodeWithText("Sicherung").assertExists(); zurueck(); r.onNodeWithText("Suchen").assertExists(); r.runOnUiThread { Session.needsPin = true }; r.onNodeWithText("Zahlencode festlegen").assertExists()
+        zurueck(); r.onNodeWithText("Version und Update").performClick(); r.onNodeWithText("Nach Update suchen").assertExists(); shot("a-update"); zurueck(); r.onNodeWithText("Was ist neu").performScrollTo().performClick(); shot("a-neues"); zurueck(); r.onNodeWithText("Sicherung").assertExists(); r.onNodeWithText("Aus Textdatei übernehmen").performClick(); r.onNodeWithText("Textdatei auswählen").assertExists(); shot("a-text"); zurueck(); zurueck(); r.onNodeWithText("Suchen").assertExists(); r.runOnUiThread { Session.needsPin = true }; r.onNodeWithText("Zahlencode festlegen").assertExists()
     }
     @Test fun listenUndEintrag() {
         login(); shot("a-liste"); r.onNodeWithText("Geschäftlich").performClick(); r.onNodeWithText("Galaxus").assertDoesNotExist(); r.onNodeWithText("Büro-Portal").performClick(); r.onNodeWithText("geheim-2").assertDoesNotExist(); r.onNodeWithText("Anzeigen").performClick(); r.onNodeWithText("geheim-2").assertExists(); shot("a-eintrag")

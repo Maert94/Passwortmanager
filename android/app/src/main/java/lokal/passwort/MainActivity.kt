@@ -73,7 +73,7 @@ fun copy(c: Context, text: String, secret: Boolean) {
     if (secret) Handler(Looper.getMainLooper()).postDelayed({ runCatching { m.clearPrimaryClip() } }, 30_000)
 }
 
-private sealed interface Nav { data object Home : Nav; data class Show(val id: java.util.UUID) : Nav; data class Edit(val item: Item) : Nav; data object Sync : Nav; data object Options : Nav; data object New : Nav; data object NasPage : Nav; data object Google : Nav; data object PinPage : Nav; data object Recovery : Nav; data object Fill : Nav; data object Locking : Nav; data object Backup : Nav; data object Version : Nav; data object Neu : Nav; data class Import(val bytes: ByteArray, val nas: NasConfig? = null) : Nav }
+private sealed interface Nav { data object Home : Nav; data class Show(val id: java.util.UUID) : Nav; data class Edit(val item: Item) : Nav; data object Sync : Nav; data object Options : Nav; data object New : Nav; data object NasPage : Nav; data object Google : Nav; data object TextFile : Nav; data object PinPage : Nav; data object Recovery : Nav; data object Fill : Nav; data object Locking : Nav; data object Backup : Nav; data object Version : Nav; data object Neu : Nav; data class Import(val bytes: ByteArray, val nas: NasConfig? = null) : Nav }
 
 @Composable fun Root() {
     var nav by remember { mutableStateOf<Nav>(Nav.Home) }; val v = Session.vault; val home = { nav = Nav.Home }; val options = { nav = Nav.Options }
@@ -95,6 +95,7 @@ private sealed interface Nav { data object Home : Nav; data class Show(val id: j
         is Nav.Edit -> return Editor(n.item, v) { nav = n.item.id?.let { Nav.Show(it) } ?: Nav.Home }
         Nav.Options -> return Options(v, home) { nav = it }
         Nav.Google -> return Page("Aus Google übernehmen", if (v.items.isEmpty()) home else options) { GoogleImport(v) }
+        Nav.TextFile -> return TextImport(v, if (v.items.isEmpty()) home else options)
         Nav.Fill -> return FillPage(options); Nav.Backup -> return BackupPage(options, pick); Nav.Locking -> return LockPage(options) { nav = it }
         Nav.Version -> return Page("Version und Update", options) { UpdateBox(true) }; Nav.Neu -> return Page("Was ist neu", options) { NewsList(News.all) }
         Nav.PinPage -> return PinScreen("Zahlencode ändern") { nav = Nav.Locking }
@@ -166,7 +167,7 @@ private fun checkPin(x: String, y: String) { Pin.problem(x)?.let { error(it) }; 
                 FilterChip(list == null, { list = null }, { Text("Alle") }); v.lists.forEach { l -> FilterChip(list == l.id.toString(), { list = l.id.toString() }, { Text(l.name) }) }
                 AssistChip({ add = true }, { Text("+ Liste") }); FilterChip(list == "trash", { list = "trash" }, { Text("Papierkorb") })
             }
-            if (v.items.isEmpty()) { Text("Noch keine Passwörter.", Modifier.padding(vertical = 16.dp)); Button({ go(Nav.Google) }, Modifier.fillMaxWidth()) { Text("Aus Google übernehmen") } } else if (shown.isEmpty()) Text("Nichts gefunden.", Modifier.padding(16.dp))
+            if (v.items.isEmpty()) { Text("Noch keine Passwörter.", Modifier.padding(vertical = 16.dp)); Button({ go(Nav.Google) }, Modifier.fillMaxWidth()) { Text("Aus Google übernehmen") }; OutlinedButton({ go(Nav.TextFile) }, Modifier.fillMaxWidth()) { Text("Aus Textdatei übernehmen") } } else if (shown.isEmpty()) Text("Nichts gefunden.", Modifier.padding(16.dp))
             LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) { items(shown, key = { it.id!! }) { e -> ListItem({ Text(e.title.ifEmpty { "(ohne Titel)" }, maxLines = 1) }, Modifier.combinedClickable(onLongClickLabel = "Auswählen", onLongClick = { sel = sel + e.id!! }) { if (sel.isEmpty()) go(Nav.Show(e.id!!)) else sel = if (e.id in sel) sel - e.id!! else sel + e.id!! }, supportingContent = { Text(e.username, maxLines = 1) }, leadingContent = { if (sel.isEmpty()) Badge(e.title) else Checkbox(e.id in sel, null, Modifier.size(40.dp)) }, colors = ListItemDefaults.colors(containerColor = Color.Transparent)) } }
         }
     }
@@ -245,6 +246,7 @@ private fun checkPin(x: String, y: String) { Pin.problem(x)?.let { error(it) }; 
         row("Öffnen und sperren", "Zahlencode, Wiederherstellungscode, ${Session.lockMinutes} Min.", Nav.Locking)
         row("Synology", if (v.nas == null) "Nicht verbunden" else Session.nas?.text ?: "Verbunden", Nav.NasPage)
         row("Aus Google übernehmen", "Exportierte Passwörter einlesen", Nav.Google)
+        row("Aus Textdatei übernehmen", "Eigene Liste (.txt) einlesen", Nav.TextFile)
         row("Sicherung", "Verschlüsselt speichern oder einlesen", Nav.Backup)
         row("Version und Update", if (f != null) "Version ${f.name} ist da" else "Version ${Update.NAME} ist installiert", Nav.Version)
         row("Was ist neu", "Neuerungen der letzten Versionen", Nav.Neu)
