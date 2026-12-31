@@ -82,6 +82,11 @@ class Dsm(override val link: NasLink, private val cfg: NasConfig) : Drive {
     override fun pinFile(): Nas.PinFile? { val n = names().orEmpty().firstOrNull { it.lowercase() in Nas.PIN_FILES } ?: return null; val b = load(n, true); return Nas.PinFile(n, Nas.digits(b), Session.hash(b)) }
     override fun delete(name: String) { require(name.lowercase() in Nas.PIN_FILES); call { ask(DEL, "delete", "path" to path(name)) } }
 
+    override fun deleteVault() { call { ask(DEL, "delete", "path" to path(FILE)) } }
+    /** Unterordner zum Auswaehlen; ohne Pfad die gemeinsamen Ordner. */
+    fun folders(p: String): List<String> = if (p.isEmpty()) shares() else call { val out = mutableListOf<String>(); var off = 0
+        while (true) { val d = ask(LIST, "list", "folder_path" to "/$p", "offset" to "$off", "limit" to "1000"); val a = d.getJSONArray("files"); for (i in 0 until a.length()) a.getJSONObject(i).let { if (it.optBoolean("isdir") && it.getString("name")[0] !in "#@.") out += it.getString("name") }; off += a.length(); if (a.length() == 0 || off >= d.optInt("total")) break }; out.sortedBy { it.lowercase() } }
+
     /** Gemeinsame Ordner, in die dieser Benutzer schreiben darf. */
     fun shares(): List<String> = call { val a = ask(LIST, "list_share", "additional" to "[\"perm\"]").getJSONArray("shares"); List(a.length()) { a.getJSONObject(it) }.filter { it.optJSONObject("additional")?.optJSONObject("perm")?.optString("share_right") != "RO" }.map { it.getString("name") } }
     fun checkShare() { val s = shares(); val top = Nas.parts(cfg.folder).first(); if (s.none { it.equals(top, true) }) throw NasError(NasError.Kind.OTHER, if (s.isEmpty()) "Dieser Benutzer darf auf der Synology in keinen Ordner schreiben." else "In einen Ordner „$top“ darf dieser Benutzer nicht schreiben. Möglich sind: ${s.joinToString(", ")}.") }

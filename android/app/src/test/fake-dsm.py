@@ -36,7 +36,7 @@ class H(BaseHTTPRequestHandler):
         if m == 'list':
             d = real(p['folder_path'])
             if not os.path.isdir(d): return self.err(408)
-            l = sorted(os.listdir(d)); o = int(p['offset']); return self.ok({'total': len(l), 'offset': o, 'files': [{'name': n, 'path': p['folder_path'] + '/' + n, 'isdir': False} for n in l[o:o + int(p['limit'])]]})
+            l = sorted(os.listdir(d)); o = int(p['offset']); return self.ok({'total': len(l), 'offset': o, 'files': [{'name': n, 'path': p['folder_path'] + '/' + n, 'isdir': os.path.isdir(d + '/' + n)} for n in l[o:o + int(p['limit'])]]})
         if m == 'download':
             f = real(json.loads(p['path'])[0]); return self.out(open(f, 'rb').read(), 'application/octet-stream') if os.path.isfile(f) else self.err(408)
         if m == 'upload':

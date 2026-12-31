@@ -143,5 +143,19 @@ object Session {
         else try { val o = Vault.open(first.bytes!!, v.credentials); io.submit(Callable { absorb(o) }).get() } catch (_: WrongCode) { save(n.link); return@Callable first.bytes }
         save(n.link); onMain { change { it.withNas(cfg) } }; null
     }).get()
+    fun nasFolders(path: String): List<String> = net.submit(Callable { ((drive(vault?.nas ?: throw Locked()) as? Dsm) ?: error("Diese Auswahl geht nur über die File Station der Synology.")).folders(path) }).get()
+    /** Tresor in einen anderen Ordner bringen. Der alte Ort wird erst geraeumt, wenn die Kopie am neuen geprueft ist. */
+    fun moveNas(folder: String): String = net.submit(Callable {
+        val v = vault ?: throw Locked(); val cfg = v.nas ?: error("Die Synology ist nicht verbunden."); val parts = Nas.parts(folder); check(!parts.joinToString("/").equals(Nas.parts(cfg.folder).joinToString("/"), true)) { "Der Tresor liegt schon in diesem Ordner." }
+        val old = drive(cfg); val before = guard(cfg) { old.get(null) }; before.bytes?.let { b -> val o = Vault.open(b, v.credentials); io.submit(Callable { absorb(o) }).get() }
+        val new = cfg.copy(folder = parts.joinToString("/"), at = maxOf(System.currentTimeMillis(), cfg.at + 1)); val n = Nas.open(old.link, new); if (n is Dsm) n.checkShare()
+        val there = n.get(null); there.bytes?.let { b -> val o = try { Vault.open(b, v.credentials) } catch (_: WrongCode) { error("In diesem Ordner liegt schon ein anderer Tresor. Wähle einen anderen Ordner.") } catch (_: Damaged) { error("In diesem Ordner liegt eine beschädigte Tresor-Datei. Wähle einen anderen Ordner.") }; io.submit(Callable { absorb(o) }).get() }
+        val mine = io.submit(Callable { current() ?: throw Locked() }).get()
+        check(n.put(mine, there.etag, there.status == 404) && n.get(null).bytes?.let(::hash) == hash(mine)) { "Der Tresor liess sich im neuen Ordner nicht speichern. Es wurde nichts verändert." }
+        onMain { if (vault == null) throw Locked(); drive = new to n; prefs.edit().remove("nas.etag").remove("nas.digest").commit(); change { it.withNas(new) } }
+        // Nur loeschen, was wir eben selbst uebernommen haben
+        val left = before.bytes != null && runCatching { val now = old.get(null).bytes; if (now != null && hash(now) == hash(before.bytes)) old.deleteVault(); old.get(null).status != 404 }.getOrDefault(true)
+        "Der Tresor liegt jetzt in „${new.folder}“. Auch „Zahlencode.txt“ gehört ab jetzt in diesen Ordner." + if (left) " Im alten Ordner liegt noch eine Kopie „Passwoerter.kdbx“, die du löschen kannst." else ""
+    }).get()
     fun disconnectNas() { change { it.withNas(null) }; prefs.edit().remove("nas.base").remove("nas.pin").remove("nas.etag").remove("nas.digest").apply(); nas = null }
 }

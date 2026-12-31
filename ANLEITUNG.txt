@@ -1,4 +1,4 @@
-PASSWÖRTER - HANDY-APP 1.4 EINRICHTEN (Android 10 oder neuer)
+PASSWÖRTER - HANDY-APP 1.5 EINRICHTEN (Android 10 oder neuer)
 Die PC-App pausiert. Das Handy braucht sie nicht.
 
 1) Installieren
@@ -29,6 +29,9 @@ Die PC-App pausiert. Das Handy braucht sie nicht.
    - Damit du selbst an den Ordner kommst, gib auch deinem eigenen Benutzer Lese- und Schreibrecht. Soll er in Synology
      Drive erscheinen, schalte ihn in der Synology Drive-Administrationskonsole unter "Teamordner" ein.
    Am Handy: unten "Synology", "Synology im WLAN suchen", Benutzer und Passwort eingeben, "Verbinden".
+
+   Anderer Ordner: "Synology" > "Ordner ändern". Ordner antippen, bei Bedarf einen neuen Unterordner benennen,
+   "Tresor hierher verschieben". Auch "Zahlencode.txt" gehört danach in den neuen Ordner.
 
 6) Zahlencode ändern oder zurücksetzen
    - In der App: Einstellungen > "Zahlencode ändern".

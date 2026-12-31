@@ -17,7 +17,7 @@ class NasError(val kind: Kind, msg: String) : Exception(msg) { enum class Kind {
 data class NasLink(val base: String, val pin: String?) // pin = Fingerabdruck eines selbst ausgestellten NAS-Zertifikats
 
 /** Ablage auf der eigenen NAS: File Station (Dsm.kt) oder WebDAV (Nas). */
-interface Drive { val link: NasLink; fun get(etag: String?): Nas.Got; fun put(b: ByteArray, etag: String?, isNew: Boolean): Boolean; fun pinFile(): Nas.PinFile?; fun delete(name: String) }
+interface Drive { val link: NasLink; fun get(etag: String?): Nas.Got; fun put(b: ByteArray, etag: String?, isNew: Boolean): Boolean; fun pinFile(): Nas.PinFile?; fun delete(name: String); fun deleteVault() }
 
 /** WebDAV-Ablage auf der eigenen NAS. Dort liegt nur die verschluesselte KDBX-Datei. Gegenstueck: nas.js. */
 class Nas(override val link: NasLink, cfg: NasConfig) : Drive {
@@ -45,6 +45,8 @@ class Nas(override val link: NasLink, cfg: NasConfig) : Drive {
         return null
     }
     override fun delete(name: String) { require(name in DAV_NAMES); call(Request.Builder().delete(), name) { } }
+
+    override fun deleteVault() = call(Request.Builder().delete()) { }
 
     companion object {
         private const val FILE = "Passwoerter.kdbx"

@@ -10,6 +10,7 @@ import androidx.compose.ui.unit.dp
 
 object News {
     val all = listOf(
+        "1.5.0" to listOf("Ordner auf der Synology ändern: auswählen oder neu anlegen, der Tresor zieht mit um."),
         "1.4.0" to listOf("Eigene Textliste (.txt) einlesen, mit Vorschau zum Prüfen, Abwählen und Zuordnen."),
         "1.3.0" to listOf("Synology verbinden wie bei Kira: Suchen, anmelden, fertig. Auf der Synology braucht es kein Zusatzpaket mehr.", "Einstellungen als Liste mit Untermenüs.", "Neue Versionen werden beim Start gemeldet. Installiert wird erst, wenn du es bestätigst.", "Die Tastatur verdeckt in der Übersicht keine Einträge mehr."),
         "1.2.0" to listOf("Öffnen mit 4 Zahlen und Fingerabdruck.", "Zahlencode über die Synology ändern oder zurücksetzen.", "Google-Passwörter direkt am Handy übernehmen.", "Mehrere Einträge auf einmal verschieben.", "Updates per Knopfdruck."),

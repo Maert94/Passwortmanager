@@ -73,7 +73,7 @@ fun copy(c: Context, text: String, secret: Boolean) {
     if (secret) Handler(Looper.getMainLooper()).postDelayed({ runCatching { m.clearPrimaryClip() } }, 30_000)
 }
 
-private sealed interface Nav { data object Home : Nav; data class Show(val id: java.util.UUID) : Nav; data class Edit(val item: Item) : Nav; data object Sync : Nav; data object Options : Nav; data object New : Nav; data object NasPage : Nav; data object Google : Nav; data object TextFile : Nav; data object PinPage : Nav; data object Recovery : Nav; data object Fill : Nav; data object Locking : Nav; data object Backup : Nav; data object Version : Nav; data object Neu : Nav; data class Import(val bytes: ByteArray, val nas: NasConfig? = null) : Nav }
+private sealed interface Nav { data object Home : Nav; data class Show(val id: java.util.UUID) : Nav; data class Edit(val item: Item) : Nav; data object Sync : Nav; data object Options : Nav; data object New : Nav; data object NasPage : Nav; data object Google : Nav; data object TextFile : Nav; data object Folder : Nav; data object PinPage : Nav; data object Recovery : Nav; data object Fill : Nav; data object Locking : Nav; data object Backup : Nav; data object Version : Nav; data object Neu : Nav; data class Import(val bytes: ByteArray, val nas: NasConfig? = null) : Nav }
 
 @Composable fun Root() {
     var nav by remember { mutableStateOf<Nav>(Nav.Home) }; val v = Session.vault; val home = { nav = Nav.Home }; val options = { nav = Nav.Options }
@@ -81,7 +81,7 @@ private sealed interface Nav { data object Home : Nav; data class Show(val id: j
     if (Session.waiting && (v != null || !Session.hasVault)) Session.received?.let { b -> return ImportScreen(b, "Neuer Code", "Für diesen Tresor gilt inzwischen ein anderer langer Code. Gib ihn einmal ein. Dein Zahlencode bleibt.", true) { Session.received = null; Session.waiting = false; home() } }
     when (val n = nav) {
         is Nav.Import -> return if (n.nas != null) ImportScreen(n.bytes, "Tresor von der NAS", "Gib einmal den Wiederherstellungscode (langer Code) dieses Tresors ein.", true, n.nas, home) else ImportScreen(n.bytes, "Sicherung einlesen", "Gib den Wiederherstellungscode (langer Code) dieser Sicherung ein.", false, null, home)
-        Nav.NasPage -> if (v != null || !Session.hasVault) return NasScreen(v, home) { b, c -> nav = Nav.Import(b, c) }
+        Nav.NasPage -> if (v != null || !Session.hasVault) return NasScreen(v, home, { nav = Nav.Folder }) { b, c -> nav = Nav.Import(b, c) }
         Nav.Sync -> if (v != null || !Session.hasVault) return SyncScreen(if (v == null) home else options)
         Nav.New -> if (!Session.hasVault) return NewScreen(home)
         else -> {}
@@ -95,6 +95,7 @@ private sealed interface Nav { data object Home : Nav; data class Show(val id: j
         is Nav.Edit -> return Editor(n.item, v) { nav = n.item.id?.let { Nav.Show(it) } ?: Nav.Home }
         Nav.Options -> return Options(v, home) { nav = it }
         Nav.Google -> return Page("Aus Google übernehmen", if (v.items.isEmpty()) home else options) { GoogleImport(v) }
+        Nav.Folder -> v.nas?.let { c -> return FolderScreen(remember { c.folder }) { nav = Nav.NasPage } }
         Nav.TextFile -> return TextImport(v, if (v.items.isEmpty()) home else options)
         Nav.Fill -> return FillPage(options); Nav.Backup -> return BackupPage(options, pick); Nav.Locking -> return LockPage(options) { nav = it }
         Nav.Version -> return Page("Version und Update", options) { UpdateBox(true) }; Nav.Neu -> return Page("Was ist neu", options) { NewsList(News.all) }
@@ -195,13 +196,13 @@ private fun checkPin(x: String, y: String) { Pin.problem(x)?.let { error(it) }; 
     Button({ if (i.title.isBlank() && i.url.isBlank()) err = "Bitte einen Titel oder eine Adresse eingeben." else { Session.change { it.save(i.copy(title = i.title.ifBlank { i.url })) }; back() } }, Modifier.fillMaxWidth()) { Text("Speichern") }
 }
 
-@Composable private fun NasScreen(v: Vault?, back: () -> Unit, needsCode: (ByteArray, NasConfig) -> Unit) = Page("Synology", back) {
+@Composable private fun NasScreen(v: Vault?, back: () -> Unit, folder: () -> Unit, needsCode: (ByteArray, NasConfig) -> Unit) = Page("Synology", back) {
     val c = v?.nas
     if (c != null) {
         val base = Session.prefs.getString("nas.base", c.address).orEmpty(); var sure by remember { mutableStateOf(false) }
         Text(Session.nas?.text ?: "Abgleich läuft …", fontWeight = FontWeight.SemiBold, color = if (Session.nas?.ok == false) MaterialTheme.colorScheme.error else Color.Unspecified); Text("${base.removeSuffix("/webapi")}\nOrdner ${c.folder}\nBenutzer ${c.user}")
         if (base.startsWith("http:")) Text("Der Tresor ist immer verschlüsselt. Das Passwort der Synology geht hier aber unverschlüsselt durchs WLAN. Trenne und verbinde neu.", style = MaterialTheme.typography.bodySmall)
-        Button({ Session.retryNas() }, Modifier.fillMaxWidth()) { Text("Jetzt abgleichen") }
+        Button({ Session.retryNas() }, Modifier.fillMaxWidth()) { Text("Jetzt abgleichen") }; if (base.endsWith("/webapi")) OutlinedButton(folder, Modifier.fillMaxWidth()) { Text("Ordner ändern") }
         HorizontalDivider(); Text("Zahlencode ändern oder zurücksetzen", style = MaterialTheme.typography.titleMedium); Text("Lege in diesen Ordner eine Textdatei „Zahlencode.txt“, in der nur 4 Zahlen stehen. Beim nächsten Abgleich gilt der neue Zahlencode und die Datei wird gelöscht. Das geht auch, wenn du den alten vergessen hast.")
         HorizontalDivider(); if (sure) Text("Der Tresor bleibt auf dem Handy und auf der Synology. Er wird nur nicht mehr abgeglichen.")
         OutlinedButton({ if (sure) Session.disconnectNas() else sure = true }, Modifier.fillMaxWidth()) { Text(if (sure) "Wirklich trennen" else "Trennen und neu verbinden") }; return@Page
